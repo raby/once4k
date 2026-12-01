@@ -1,12 +1,14 @@
 # once4k
 
+[![CI](https://github.com/raby/once4k/actions/workflows/ci.yml/badge.svg)](https://github.com/raby/once4k/actions/workflows/ci.yml) [![Maven Central](https://img.shields.io/maven-central/v/com.digitalbluebird/once4k)](https://central.sonatype.com/artifact/com.digitalbluebird/once4k)
+
 **At-most-once execution for JVM services**, keyed by an idempotency key, written in Kotlin.
 
 Wrap a side-effecting operation in `execute(key) { … }` and it runs **once** per key: a retry (the
 classic double-tap on a slow network) returns the first result instead of doing the work again, and
 concurrent callers with the same key collapse to a single execution.
 
-> **Status: 0.1.0 on Maven Central; `main` is 0.2.0-SNAPSHOT.** The core executor, an in-memory store
+> **Status: 0.2.0 on Maven Central; `main` is 0.3.0-SNAPSHOT.** The core executor, an in-memory store
 > (with TTL expiry), JDBC and Redis stores (leased, fence-tokened claims), and a Spring `@Idempotent`
 > aspect, with concurrency tests. See [CHANGELOG.md](CHANGELOG.md).
 
