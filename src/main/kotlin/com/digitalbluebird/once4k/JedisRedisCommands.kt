@@ -4,7 +4,8 @@ import redis.clients.jedis.UnifiedJedis
 import redis.clients.jedis.params.SetParams
 
 /**
- * A [RedisCommands] backed by a Jedis [UnifiedJedis] (a `JedisPooled`, `JedisCluster`, and so on).
+ * A [RedisCommands] backed by a Jedis [UnifiedJedis]: a `RedisClient`, `RedisClusterClient` and so on
+ * (Jedis 7+; the older `JedisPooled` was removed in Jedis 8).
  *
  * Jedis is a `compileOnly` dependency of once4k, so it is not forced on callers who use a different
  * store; add `redis.clients:jedis` to your build to use this adapter with [RedisStore].

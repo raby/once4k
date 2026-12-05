@@ -6,7 +6,7 @@ plugins {
 }
 
 group = "com.digitalbluebird"
-version = "0.3.0-SNAPSHOT"
+version = "0.3.0"
 
 repositories {
     mavenCentral()
@@ -65,6 +65,11 @@ dependencies {
     compileOnly(libs.spring.context)
     compileOnly(libs.aspectjweaver)
 
+    // Spring Boot backs the optional auto-configuration (spring/boot/), registered in
+    // META-INF/spring/...AutoConfiguration.imports. It only activates inside a Boot app, and a non-Boot
+    // caller pulls in nothing. The once4k-spring-boot-starter module bundles the runtime dependencies.
+    compileOnly(libs.spring.boot.autoconfigure)
+
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)
     testImplementation(kotlin("test-junit5"))
@@ -73,6 +78,10 @@ dependencies {
     testImplementation(libs.spring.context) // a real Spring context for the @Idempotent aspect test
     testImplementation(libs.spring.test)
     testImplementation(libs.aspectjweaver)
+    testImplementation(libs.spring.boot.autoconfigure) // the auto-configuration tests
+    testImplementation(libs.spring.boot.test) // ApplicationContextRunner
+    testImplementation(libs.assertj.core) // AssertableApplicationContext is an AssertJ type
+    testImplementation(libs.jedis) // a UnifiedJedis bean, to drive the Redis store choice
     testRuntimeOnly(libs.junit.platform.launcher)
 }
 

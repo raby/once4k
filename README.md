@@ -8,9 +8,9 @@ Wrap a side-effecting operation in `execute(key) { … }` and it runs **once** p
 classic double-tap on a slow network) returns the first result instead of doing the work again, and
 concurrent callers with the same key collapse to a single execution.
 
-> **Status: 0.2.0 on Maven Central; `main` is 0.3.0-SNAPSHOT.** The core executor, an in-memory store
-> (with TTL expiry), JDBC and Redis stores (leased, fence-tokened claims), and a Spring `@Idempotent`
-> aspect, with concurrency tests. See [CHANGELOG.md](CHANGELOG.md).
+> **Status: 0.3.0 on Maven Central.** The core executor, an in-memory store (with TTL expiry), JDBC
+> and Redis stores (leased, fence-tokened claims), a Spring `@Idempotent` aspect, and Spring Boot 4
+> auto-configuration with a starter, with concurrency tests. See [CHANGELOG.md](CHANGELOG.md).
 
 ## Why
 
@@ -46,8 +46,8 @@ val charge = once.execute("charge:order-42") {
   TTL expiry.
 - **`JdbcStore`** — idempotency state in one table, shared across processes. The atomic claim is an
   `INSERT` guarded by the primary key, so concurrent callers on a fresh key resolve to one runner;
-  results are stored via a codec (`String` and `null` by default, or supply your own for richer
-  types). Call `initSchema()` at startup, and pass a pooled `DataSource`.
+  results are stored as text via a `ResultCodec` (`String` and `null` by default; supply one, for
+  example JSON, for richer types). Call `initSchema()` at startup, and pass a pooled `DataSource`.
 - **`RedisStore`** — idempotency state in Redis, shared across processes and instances. The atomic
   claim is `SET NX`, and TTL is delegated to Redis. It runs against a small `RedisCommands` port; a
   `JedisRedisCommands` adapter provides the binding (Jedis is `compileOnly`, so add it only if you
@@ -78,16 +78,68 @@ the **same transaction** as the effect; the store SPI is shaped to allow that.
 
 ## Spring
 
-An optional `@Idempotent` aspect wraps a method so it runs at most once per key, with the key given
-as a SpEL expression over the arguments:
+An `@Idempotent` aspect wraps a method so it runs at most once per key, with the key given as a SpEL
+expression over the arguments:
 
 ```kotlin
 @Idempotent(key = "'charge:' + #order.id")
 fun charge(order: Order): Receipt = gateway.charge(order)
 ```
 
-Register `IdempotentAspect` and a `Once` bean, with `@EnableAspectJAutoProxy`. Spring and AspectJ are
-`compileOnly`, so a non-Spring caller pulls in nothing.
+### Spring Boot 4: add the starter, nothing to wire
+
+```kotlin
+implementation("com.digitalbluebird:once4k-spring-boot-starter:0.3.0")
+```
+
+The starter brings once4k and `spring-boot-starter-aspectj`, and once4k's auto-configuration does the
+rest: a `Once` bean, the aspect, and AspectJ proxies (Boot enables them itself when AspectJ is on the
+classpath, so no `@EnableAspectJAutoProxy`). Without the starter, the same result takes two lines:
+`com.digitalbluebird:once4k` plus `org.springframework.boot:spring-boot-starter-aspectj`.
+
+The store follows the app:
+
+| The app has | once4k uses |
+|---|---|
+| a Jedis `UnifiedJedis` bean (such as a `RedisClient`) | `RedisStore` |
+| otherwise, a `DataSource` | `JdbcStore` (creating its table at startup, unless told not to) |
+| neither | `InMemoryStore`: fine for one instance, not shared between instances |
+
+Any `IdempotencyStore`, `Once` or `IdempotentAspect` bean the app defines wins. Settings, all optional:
+
+| Property | Default | |
+|---|---|---|
+| `once4k.store` | `auto` | `auto`, `memory`, `jdbc` or `redis`; anything else fails at startup |
+| `once4k.ttl` | `24h` | how long a completed key replays its result |
+| `once4k.lease` | `5m` | how long an unfinished claim holds its key (JDBC, Redis) |
+| `once4k.jdbc.initialize-schema` | `true` | set `false` when Flyway or Liquibase owns the table |
+| `once4k.redis.key-prefix` | `once4k:` | prefix for every Redis key |
+
+**Results on a shared store.** JDBC and Redis keep results as text, so by default they replay only
+`String` and `null` results (a method returning nothing is fine). To replay an object, define a
+`ResultCodec` bean; a JSON one over the app's Jackson mapper (Jackson 3 here; Jackson 2's
+`ObjectMapper` works the same) records each result's class so it decodes to the right type:
+
+```kotlin
+@Bean
+fun resultCodec(mapper: JsonMapper) = object : ResultCodec {
+    override fun encode(result: Any?): String? =
+        result?.let { it.javaClass.name + "\n" + mapper.writeValueAsString(it) }
+
+    override fun decode(stored: String?): Any? = stored?.let {
+        val (type, json) = it.split("\n", limit = 2)
+        mapper.readValue(json, Class.forName(type))
+    }
+}
+```
+
+Return a concrete type from `@Idempotent` methods: a generic collection's elements would come back as
+JSON maps. The in-memory store keeps the result object itself and needs no codec.
+
+### Plain Spring
+
+Register `IdempotentAspect` and a `Once` bean, with `@EnableAspectJAutoProxy`. Spring, Spring Boot and
+AspectJ are all `compileOnly` in once4k, so a non-Spring caller pulls in nothing.
 
 ## Benchmark
 

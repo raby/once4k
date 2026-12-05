@@ -58,9 +58,15 @@ jobs:
           ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.SIGNING_KEY }}
           ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.SIGNING_KEY_PASSWORD }}
         run: |
-          pom="https://repo1.maven.org/maven2/com/digitalbluebird/once4k/${TAG#v}/once4k-${TAG#v}.pom"
-          if curl -sfI "$pom" >/dev/null; then
-            echo "com.digitalbluebird:once4k:${TAG#v} is already on Maven Central"
+          # Two artifacts publish together: once4k and once4k-spring-boot-starter (from 0.3.0). Skip only
+          # when every one is already there; a partly published version still needs this run.
+          published=0
+          for artifact in once4k once4k-spring-boot-starter; do
+            pom="https://repo1.maven.org/maven2/com/digitalbluebird/$artifact/${TAG#v}/$artifact-${TAG#v}.pom"
+            if curl -sfI "$pom" >/dev/null; then published=$((published + 1)); fi
+          done
+          if [ "$published" -eq 2 ]; then
+            echo "once4k and once4k-spring-boot-starter ${TAG#v} are already on Maven Central"
             exit 0
           fi
           for s in ORG_GRADLE_PROJECT_mavenCentralUsername ORG_GRADLE_PROJECT_mavenCentralPassword \
