@@ -6,6 +6,31 @@ All notable changes to once4k are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-05
+
+### Added
+
+- **Spring Boot 4 auto-configuration**, inside once4k: a `Once` bean, the `@Idempotent` aspect, and a
+  store chosen from what the app provides: `RedisStore` for a Jedis `UnifiedJedis` bean, else
+  `JdbcStore` for a `DataSource` (table created at startup unless `once4k.jdbc.initialize-schema=false`),
+  else `InMemoryStore`. The app's own beans win. Settings under `once4k.*`: `store`, `ttl`, `lease`,
+  `jdbc.initialize-schema`, `redis.key-prefix`; an unknown store name fails at startup. Spring Boot is
+  `compileOnly`, so non-Boot callers pull in nothing.
+- **`once4k-spring-boot-starter`**, a second artifact with no code: once4k plus
+  `spring-boot-starter-aspectj`, so one dependency line sets everything up.
+- **`ResultCodec`**: a text codec for the JDBC and Redis stores. With the auto-configuration, define a
+  `ResultCodec` bean and both stores use it, so `@Idempotent` methods can return objects on a shared
+  store. The README has a Jackson example.
+- Tests for the auto-configuration (`ApplicationContextRunner`): the store chosen in each case, forced
+  stores, overrides, startup failures, missing optional libraries, and `@Idempotent` end to end,
+  including an object result through a codec on a JDBC store.
+
+### Changed
+
+- Built on Spring 7.1, Jedis 8.1 and Kotlin 2.5.0. The Jedis adapter is unchanged: Jedis 8 removed
+  `JedisPooled`, and its replacement `RedisClient` is still a `UnifiedJedis`.
+- The release workflow publishes both artifacts and skips only when both are already on Maven Central.
+
 ## [0.2.0] - 2026-09-19
 
 ### Added
