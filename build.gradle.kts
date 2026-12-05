@@ -1,5 +1,3 @@
-import com.vanniktech.maven.publish.SonatypeHost
-
 plugins {
     alias(libs.plugins.kotlin.jvm)
     `java-library`
@@ -14,11 +12,12 @@ repositories {
     mavenCentral()
 }
 
-// Maven Central (Central Portal) publishing. Ready to publish; the publish itself is user-driven and
-// needs a verified com.digitalbluebird namespace, a GPG key, and credentials. Central Portal takes
-// releases only, so bump off -SNAPSHOT first. See PUBLISHING.md. Signing runs only on publish tasks.
+// Maven Central (Central Portal) publishing. A pushed version tag publishes through
+// .github/workflows/release.yml, using the four repository secrets described in PUBLISHING.md
+// (the Central credentials and the in-memory signing key). Central Portal takes releases only, so the
+// version must be off -SNAPSHOT when tagged. Signing runs only on publish tasks.
 mavenPublishing {
-    publishToMavenCentral(SonatypeHost.CENTRAL_PORTAL)
+    publishToMavenCentral() // the Central Portal; plugin 0.34+ has no other host
     signAllPublications()
     coordinates(group.toString(), "once4k", version.toString())
     pom {
