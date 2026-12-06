@@ -6,6 +6,31 @@ All notable changes to once4k are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-06
+
+### Added
+
+- **`once4k-store-tck`**, a third artifact: the `IdempotencyStore` contract as JUnit 5 tests
+  (`IdempotencyStoreContract`). Extend it and return a store to prove it honours the SPI: atomic claims
+  under a 16-caller race, fence tokens that stop a stale claim completing or releasing a key, `null`
+  results, release and reclaim, `await`, and `Once` end to end. `InMemoryStore`, `JdbcStore` and
+  `RedisStore` all run it.
+- **Metrics.** `Once` takes an optional `OnceListener`, told each call's outcome (`RAN`, `FAILED`,
+  `REPLAYED`, `SHARED`, `RETRIED`) and the action's duration; a listener that throws cannot break a call.
+  `MicrometerOnceListener` records a `once4k.executions` counter and a `once4k.action` timer, tagged by
+  outcome. The Spring Boot auto-configuration wires it when there is a `MeterRegistry`
+  (`once4k.metrics.enabled=false` turns it off; an app's own `OnceListener` replaces it). Micrometer is
+  `compileOnly`.
+- **`LettuceRedisCommands`**: `RedisStore` on Lettuce, alongside Jedis. Both adapters share the same
+  Lua scripts, and both run the contract kit against a real Redis (Testcontainers; skipped without
+  Docker). That is also the first test of the Jedis adapter against a real server.
+
+### Changed
+
+- `Once(store)` is unchanged for existing callers; the listener is an optional second parameter
+  (`@JvmOverloads`, so Java callers keep `new Once(store)`).
+- The release workflow publishes three artifacts and checks all three before skipping a re-run.
+
 ## [0.3.0] - 2026-12-05
 
 ### Added
@@ -73,6 +98,8 @@ All notable changes to once4k are recorded here. The format follows
 - GitHub Actions CI (build + test), and a JMH microbenchmark (~30 ns cache hit).
 - Maven Central (Central Portal) publishing configuration — see [PUBLISHING.md](PUBLISHING.md).
 
-[Unreleased]: https://github.com/raby/once4k/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/raby/once4k/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/raby/once4k/compare/v0.3.0...v0.4.0
+[0.3.0]: https://github.com/raby/once4k/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/raby/once4k/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/raby/once4k/releases/tag/v0.1.0

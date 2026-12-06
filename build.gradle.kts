@@ -6,7 +6,7 @@ plugins {
 }
 
 group = "com.digitalbluebird"
-version = "0.3.0"
+version = "0.4.0"
 
 repositories {
     mavenCentral()
@@ -59,6 +59,11 @@ dependencies {
     // Jedis is compileOnly: it backs the optional JedisRedisCommands adapter, but callers who use a
     // different store (in-memory, JDBC) never pull it in. Add it yourself to use RedisStore with Jedis.
     compileOnly(libs.jedis)
+    // Lettuce backs the optional LettuceRedisCommands adapter, the same way.
+    compileOnly(libs.lettuce.core)
+
+    // Micrometer backs the optional MicrometerOnceListener (and the auto-configured metrics).
+    compileOnly(libs.micrometer.core)
 
     // Spring + AspectJ back the optional @Idempotent aspect; a Spring app already provides them, and a
     // non-Spring caller pulls in nothing. Add them yourself to use the aspect.
@@ -82,6 +87,10 @@ dependencies {
     testImplementation(libs.spring.boot.test) // ApplicationContextRunner
     testImplementation(libs.assertj.core) // AssertableApplicationContext is an AssertJ type
     testImplementation(libs.jedis) // a UnifiedJedis bean, to drive the Redis store choice
+    testImplementation(libs.lettuce.core) // the Lettuce adapter, against a real Redis
+    testImplementation(libs.micrometer.core) // SimpleMeterRegistry, for the metrics tests
+    testImplementation(libs.testcontainers) // a real Redis for both adapters (skipped without Docker)
+    testImplementation(project(":once4k-store-tck")) // every built-in store runs the published contract
     testRuntimeOnly(libs.junit.platform.launcher)
 }
 

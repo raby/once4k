@@ -12,9 +12,13 @@ package com.digitalbluebird.once4k
  * with the same key receive that stored result without re-running. A failed action releases the key,
  * so a later call can retry and a concurrent caller can take over rather than all failing.
  *
- * A compiled [Once] is stateless beyond its [store] and safe to share across threads.
+ * A compiled [Once] is stateless beyond its [store] and safe to share across threads. An optional
+ * [listener] observes each execution (what happened, and how long the action took), for metrics.
  */
-public class Once(private val store: IdempotencyStore) {
+public class Once @JvmOverloads constructor(
+    private val store: IdempotencyStore,
+    private val listener: OnceListener = OnceListener.NONE,
+) {
 
     /**
      * Return the result of [action] for [key], running it at most once for a successful outcome.
@@ -30,24 +34,42 @@ public class Once(private val store: IdempotencyStore) {
     public fun <T> execute(key: String, action: () -> T): T {
         while (true) {
             when (val state = store.begin(key)) {
-                is KeyState.Done -> return state.result as T
+                is KeyState.Done -> {
+                    report(OnceEvent.REPLAYED)
+                    return state.result as T
+                }
                 is KeyState.New -> return runClaimed(key, state.token, action)
                 KeyState.InProgress -> when (val outcome = store.await(key)) {
-                    is AwaitOutcome.Ready -> return outcome.result as T
-                    AwaitOutcome.Retry -> {} // the runner released the key; loop and try to claim it
+                    is AwaitOutcome.Ready -> {
+                        report(OnceEvent.SHARED)
+                        return outcome.result as T
+                    }
+                    AwaitOutcome.Retry -> report(OnceEvent.RETRIED) // released: loop and try to claim it
                 }
             }
         }
     }
 
     private fun <T> runClaimed(key: String, token: FenceToken, action: () -> T): T {
+        val started = System.nanoTime()
         val result = try {
             action()
         } catch (e: Throwable) {
             store.abandon(key, token)
+            report(OnceEvent.FAILED, System.nanoTime() - started)
             throw e
         }
         store.succeed(key, token, result)
+        report(OnceEvent.RAN, System.nanoTime() - started)
         return result
+    }
+
+    /** Tell the listener, never letting it break the execution it observes. */
+    private fun report(event: OnceEvent, actionNanos: Long = 0) {
+        try {
+            listener.onEvent(event, actionNanos)
+        } catch (ignored: Exception) {
+            // a broken listener must not turn a successful (or replayed) call into a failure
+        }
     }
 }

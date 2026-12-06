@@ -41,7 +41,7 @@ class InMemoryStoreTest {
         var now = 0L
         val store = InMemoryStore(ttl = 1000.milliseconds, clock = { now })
         val once = Once(store)
-        repeat(10) { i -> once.execute("k$i") { "v$i" } }
+        repeat(10) { i -> once.execute<String>("k$i") { "v$i" } }
         assertThat(store.size).isEqualTo(10)
 
         now = 1000

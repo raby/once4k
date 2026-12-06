@@ -5,6 +5,9 @@ import com.digitalbluebird.once4k.InMemoryStore
 import com.digitalbluebird.once4k.JdbcStore
 import com.digitalbluebird.once4k.JedisRedisCommands
 import com.digitalbluebird.once4k.Once
+import com.digitalbluebird.once4k.OnceListener
+import com.digitalbluebird.once4k.micrometer.MicrometerOnceListener
+import io.micrometer.core.instrument.MeterRegistry
 import com.digitalbluebird.once4k.RedisStore
 import com.digitalbluebird.once4k.ResultCodec
 import org.springframework.beans.factory.ObjectProvider
@@ -13,6 +16,7 @@ import org.springframework.boot.autoconfigure.AutoConfiguration
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Condition
@@ -38,6 +42,10 @@ import kotlin.time.toKotlinDuration
  * once4k-spring-boot-starter brings via spring-boot-starter-aspectj; Boot then enables AspectJ proxies
  * itself, so no `@EnableAspectJAutoProxy` is needed.
  *
+ * With Micrometer on the classpath, executions are recorded in the app's `MeterRegistry` (see
+ * [MicrometerOnceListener]); `once4k.metrics.enabled=false` turns that off, and an app's own
+ * [OnceListener] bean replaces it.
+ *
  * Runs after Boot's DataSource auto-configuration (named for Boot 4 and Boot 3 packages; whichever is
  * absent is ignored), so an auto-configured `DataSource` is visible to the JDBC store.
  */
@@ -57,12 +65,14 @@ import kotlin.time.toKotlinDuration
     Once4kStores.Jdbc::class,
     Once4kStores.InMemory::class,
     Once4kStores.Aspect::class,
+    Once4kStores.Metrics::class,
 )
 public class Once4kAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
-    public fun once(store: IdempotencyStore): Once = Once(store)
+    public fun once(store: IdempotencyStore, listeners: ObjectProvider<OnceListener>): Once =
+        Once(store, listeners.getIfUnique { OnceListener.NONE })
 }
 
 /** The store and aspect configurations, imported in order by [Once4kAutoConfiguration]. */
@@ -136,6 +146,21 @@ internal abstract class Once4kStores {
         @Bean
         @ConditionalOnMissingBean
         fun idempotentAspect(once: Once): IdempotentAspect = IdempotentAspect(once)
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnClass(name = ["io.micrometer.core.instrument.MeterRegistry"])
+    @ConditionalOnProperty(prefix = "once4k.metrics", name = ["enabled"], havingValue = "true", matchIfMissing = true)
+    class Metrics {
+        // The registry is looked up on the first execution, not at startup, so this needs no ordering
+        // against Boot's metrics auto-configuration (whose packages moved in Boot 4). With no registry in
+        // the context it stays a no-op.
+        @Bean
+        @ConditionalOnMissingBean(OnceListener::class)
+        fun once4kMetricsListener(registries: ObjectProvider<MeterRegistry>): OnceListener {
+            val metrics by lazy { registries.ifAvailable?.let { MicrometerOnceListener(it) } }
+            return OnceListener { event, nanos -> metrics?.onEvent(event, nanos) }
+        }
     }
 
     /** Matches when `once4k.store` is unset, `auto`, or names this store. */

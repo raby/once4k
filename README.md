@@ -8,9 +8,10 @@ Wrap a side-effecting operation in `execute(key) { … }` and it runs **once** p
 classic double-tap on a slow network) returns the first result instead of doing the work again, and
 concurrent callers with the same key collapse to a single execution.
 
-> **Status: 0.3.0 on Maven Central.** The core executor, an in-memory store (with TTL expiry), JDBC
-> and Redis stores (leased, fence-tokened claims), a Spring `@Idempotent` aspect, and Spring Boot 4
-> auto-configuration with a starter, with concurrency tests. See [CHANGELOG.md](CHANGELOG.md).
+> **Status: 0.4.0 on Maven Central.** The core executor, an in-memory store (with TTL expiry), JDBC
+> and Redis stores (leased, fence-tokened claims; Jedis or Lettuce), a Spring `@Idempotent` aspect,
+> Spring Boot 4 auto-configuration with a starter, Micrometer metrics, and a published store contract
+> test kit that every built-in store runs. See [CHANGELOG.md](CHANGELOG.md).
 
 ## Why
 
@@ -49,12 +50,49 @@ val charge = once.execute("charge:order-42") {
   results are stored as text via a `ResultCodec` (`String` and `null` by default; supply one, for
   example JSON, for richer types). Call `initSchema()` at startup, and pass a pooled `DataSource`.
 - **`RedisStore`** — idempotency state in Redis, shared across processes and instances. The atomic
-  claim is `SET NX`, and TTL is delegated to Redis. It runs against a small `RedisCommands` port; a
-  `JedisRedisCommands` adapter provides the binding (Jedis is `compileOnly`, so add it only if you
-  use this store).
+  claim is `SET NX`, and TTL is delegated to Redis. It runs against a small `RedisCommands` port, with
+  an adapter for each of the two main clients: `JedisRedisCommands` (a Jedis `UnifiedJedis`) and
+  `LettuceRedisCommands` (Lettuce's `connection.sync()`). Both clients are `compileOnly`, so add the
+  one you use; both run the same Lua scripts for the fenced compare-and-set.
 
 A store only has to implement the small `IdempotencyStore` SPI (`begin` / `succeed` / `abandon` /
 `await`), so a distributed cache or a bespoke backend slots in the same way.
+
+### Testing your own store
+
+`once4k-store-tck` is the SPI's contract as JUnit 5 tests: atomic claims (of 16 racing callers exactly
+one wins), fence tokens (a stale token can neither complete nor release a key), `null` results, release
+and reclaim, `await`, and `Once` end to end. Extend it and return your store:
+
+```kotlin
+testImplementation("com.digitalbluebird:once4k-store-tck:0.4.0")
+
+class DynamoStoreContractTest : IdempotencyStoreContract() {
+    override fun newStore(): IdempotencyStore = DynamoStore(localDynamo())
+}
+```
+
+Every test uses fresh random keys, so a store over shared infrastructure needs no cleanup. The built-in
+stores all run it; the two Redis adapters run it against a real Redis (Testcontainers, skipped without
+Docker).
+
+## Metrics
+
+`Once` takes an optional `OnceListener`, told what each call did (`RAN`, `FAILED`, `REPLAYED`, `SHARED`
+or `RETRIED`) and how long the action took. `MicrometerOnceListener` turns that into two meters:
+
+| Meter | Type | Tags | |
+|---|---|---|---|
+| `once4k.executions` | counter | `outcome` | `ran`, `failed`, `replayed` (a duplicate absorbed), `shared` (waited for a running caller), `retried` (took over a released or lapsed claim) |
+| `once4k.action` | timer | `outcome` | how long actions took, `ran` or `failed` |
+
+```kotlin
+val once = Once(store, MicrometerOnceListener(meterRegistry))
+```
+
+Keys are never tags (they are unbounded and may carry identifiers). With Spring Boot and a
+`MeterRegistry`, the auto-configuration wires this for you; `once4k.metrics.enabled=false` turns it off.
+Micrometer is `compileOnly`.
 
 ## Consistency and limitations
 
@@ -89,7 +127,7 @@ fun charge(order: Order): Receipt = gateway.charge(order)
 ### Spring Boot 4: add the starter, nothing to wire
 
 ```kotlin
-implementation("com.digitalbluebird:once4k-spring-boot-starter:0.3.0")
+implementation("com.digitalbluebird:once4k-spring-boot-starter:0.4.0")
 ```
 
 The starter brings once4k and `spring-boot-starter-aspectj`, and once4k's auto-configuration does the
@@ -114,6 +152,7 @@ Any `IdempotencyStore`, `Once` or `IdempotentAspect` bean the app defines wins. 
 | `once4k.lease` | `5m` | how long an unfinished claim holds its key (JDBC, Redis) |
 | `once4k.jdbc.initialize-schema` | `true` | set `false` when Flyway or Liquibase owns the table |
 | `once4k.redis.key-prefix` | `once4k:` | prefix for every Redis key |
+| `once4k.metrics.enabled` | `true` | record executions in the `MeterRegistry`, when there is one |
 
 **Results on a shared store.** JDBC and Redis keep results as text, so by default they replay only
 `String` and `null` results (a method returning nothing is fine). To replay an object, define a
