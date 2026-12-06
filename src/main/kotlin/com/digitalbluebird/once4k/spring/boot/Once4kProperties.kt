@@ -12,6 +12,7 @@ import java.time.Duration
  * once4k.lease=5m                      # how long an unfinished claim holds its key (jdbc, redis)
  * once4k.jdbc.initialize-schema=false  # if a migration tool owns the table
  * once4k.redis.key-prefix=once4k:
+ * once4k.metrics.enabled=true          # record executions in the MeterRegistry, if there is one
  * ```
  */
 @ConfigurationProperties("once4k")
@@ -29,6 +30,8 @@ public class Once4kProperties {
 
     public val redis: Redis = Redis()
 
+    public val metrics: Metrics = Metrics()
+
     public class Jdbc {
         /**
          * Create the `idempotency_keys` table at startup if it does not exist (`CREATE TABLE IF NOT
@@ -40,6 +43,11 @@ public class Once4kProperties {
     public class Redis {
         /** Prefix for every Redis key once4k writes. */
         public var keyPrefix: String = "once4k:"
+    }
+
+    public class Metrics {
+        /** Record executions in the app's Micrometer `MeterRegistry`, when there is one. */
+        public var enabled: Boolean = true
     }
 
     /** The store choices. Binding rejects any other value, so a typo fails at startup. */

@@ -11,10 +11,13 @@ import com.digitalbluebird.once4k.IdempotencyStore
 import com.digitalbluebird.once4k.InMemoryStore
 import com.digitalbluebird.once4k.JdbcStore
 import com.digitalbluebird.once4k.Once
+import com.digitalbluebird.once4k.OnceListener
 import com.digitalbluebird.once4k.RedisStore
 import com.digitalbluebird.once4k.ResultCodec
 import com.digitalbluebird.once4k.spring.Idempotent
 import com.digitalbluebird.once4k.spring.IdempotentAspect
+import io.micrometer.core.instrument.MeterRegistry
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import org.h2.jdbcx.JdbcDataSource
 import org.springframework.boot.autoconfigure.AutoConfigurations
 import org.springframework.boot.test.context.FilteredClassLoader
@@ -231,5 +234,51 @@ class Once4kAutoConfigurationTest {
             val service = context.getBean(ReceiptService::class.java)
             assertFailsWith<IllegalArgumentException> { service.receipt("42") }
         }
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    open class WithMeterRegistry {
+        @Bean
+        open fun meterRegistry(): MeterRegistry = SimpleMeterRegistry()
+    }
+
+    @Test
+    fun `with a MeterRegistry, executions are counted`() {
+        runner.withUserConfiguration(WithMeterRegistry::class.java).run { context ->
+            val once = context.getBean(Once::class.java)
+            repeat(3) { once.execute<String>("k") { "v" } }
+            val registry = context.getBean(MeterRegistry::class.java)
+            assertThat(registry.get("once4k.executions").tag("outcome", "ran").counter().count()).isEqualTo(1.0)
+            assertThat(registry.get("once4k.executions").tag("outcome", "replayed").counter().count()).isEqualTo(2.0)
+        }
+    }
+
+    @Test
+    fun `metrics enabled false records nothing`() {
+        runner.withUserConfiguration(WithMeterRegistry::class.java)
+            .withPropertyValues("once4k.metrics.enabled=false")
+            .run { context ->
+                context.getBean(Once::class.java).execute<String>("k") { "v" }
+                assertThat(context.getBean(MeterRegistry::class.java).find("once4k.executions").counters()).hasSize(0)
+            }
+    }
+
+    @Test
+    fun `without Micrometer on the classpath, once4k still starts`() {
+        runner.withClassLoader(FilteredClassLoader("io.micrometer")).run { context ->
+            assertThat(context.getBean(Once::class.java).execute<String>("k") { "v" }).isEqualTo("v")
+        }
+    }
+
+    @Test
+    fun `an app's own OnceListener replaces the metrics one`() {
+        val seen = AtomicInteger()
+        runner.withUserConfiguration(WithMeterRegistry::class.java)
+            .withBean(OnceListener::class.java, { OnceListener { _, _ -> seen.incrementAndGet() } })
+            .run { context ->
+                context.getBean(Once::class.java).execute<String>("k") { "v" }
+                assertThat(seen.get()).isEqualTo(1)
+                assertThat(context.getBean(MeterRegistry::class.java).find("once4k.executions").counters()).hasSize(0)
+            }
     }
 }

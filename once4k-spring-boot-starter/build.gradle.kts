@@ -1,5 +1,6 @@
 import com.vanniktech.maven.publish.JavaLibrary
 import com.vanniktech.maven.publish.JavadocJar
+import com.vanniktech.maven.publish.SourcesJar
 
 // The Spring Boot starter: no code, only dependencies. One line in an app's build brings once4k (whose
 // auto-configuration does the wiring) and spring-boot-starter-aspectj (AspectJ, which the @Idempotent
@@ -19,7 +20,7 @@ dependencies {
 }
 
 mavenPublishing {
-    configure(JavaLibrary(javadocJar = JavadocJar.Empty(), sourcesJar = true))
+    configure(JavaLibrary(javadocJar = JavadocJar.Empty(), sourcesJar = SourcesJar.Sources()))
     publishToMavenCentral()
     signAllPublications()
     coordinates(group.toString(), "once4k-spring-boot-starter", version.toString())
