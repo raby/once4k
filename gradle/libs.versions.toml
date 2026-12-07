@@ -2,7 +2,7 @@
 kotlin = "2.5.0"
 junit = "5.11.4"
 assertk = "0.28.1"
-assertj = "3.27.3"
+assertj = "3.27.7"
 h2 = "2.5.252"
 jedis = "8.1.0"
 lettuce = "7.9.0.RELEASE"
