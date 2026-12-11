@@ -60,7 +60,7 @@ A store only has to implement the small `IdempotencyStore` SPI (`begin` / `succe
 
 ### Testing your own store
 
-`once4k-store-tck` is the SPI's contract as JUnit 5 tests: atomic claims (of 16 racing callers exactly
+`once4k-store-tck` is the SPI's contract as JUnit Jupiter tests: atomic claims (of 16 racing callers exactly
 one wins), fence tokens (a stale token can neither complete nor release a key), `null` results, release
 and reclaim, `await`, and `Once` end to end. Extend it and return your store:
 
