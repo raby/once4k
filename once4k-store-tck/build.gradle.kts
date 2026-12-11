@@ -1,4 +1,4 @@
-// The store contract test kit: an abstract JUnit 5 class that any IdempotencyStore implementation can
+// The store contract test kit: an abstract JUnit Jupiter class that any IdempotencyStore implementation can
 // extend to prove it honours the SPI (atomic claims, fencing, null results, await). It is published so
 // a custom store (DynamoDB, MongoDB, ...) can run the same tests as the built-in ones, which run it too.
 plugins {
@@ -29,7 +29,7 @@ mavenPublishing {
     coordinates(group.toString(), "once4k-store-tck", version.toString())
     pom {
         name.set("once4k-store-tck")
-        description.set("Contract tests for once4k IdempotencyStore implementations (JUnit 5).")
+        description.set("Contract tests for once4k IdempotencyStore implementations (JUnit Jupiter).")
         url.set("https://github.com/raby/once4k")
         licenses {
             license {

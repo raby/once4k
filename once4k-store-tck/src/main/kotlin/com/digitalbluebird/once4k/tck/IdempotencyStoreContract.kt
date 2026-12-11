@@ -19,7 +19,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * The contract every [IdempotencyStore] must honour, as JUnit 5 tests. Extend it and return a store:
+ * The contract every [IdempotencyStore] must honour, as JUnit Jupiter tests. Extend it and return a store:
  *
  * ```
  * class MyStoreContractTest : IdempotencyStoreContract() {

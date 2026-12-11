@@ -6,6 +6,13 @@ All notable changes to once4k are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **`once4k-store-tck` now brings JUnit 6** (6.1.3, through the JUnit BOM it exposes), which needs
+  Java 17 or later. A project extending `IdempotencyStoreContract` on JUnit 5 is moved to JUnit 6;
+  the Jupiter API the contract uses is unchanged.
+- assertj 3.27.7 (tests only).
+
 ## [0.4.0] - 2026-12-06
 
 ### Added
